@@ -39,6 +39,7 @@ describe('ProfissionaisService', () => {
     notificacaoInterna: {
       upsert: vi.fn(),
     },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(),
   };
   const empresas = {
@@ -76,6 +77,7 @@ describe('ProfissionaisService', () => {
       where: { empresaId: 3, ativo: undefined },
       orderBy: { nome: 'asc' },
     });
+
     expect(prisma.profissional.findMany).toHaveBeenNthCalledWith(2, {
       where: { empresaId: 3, ativo: true },
       orderBy: { nome: 'asc' },
@@ -84,6 +86,22 @@ describe('ProfissionaisService', () => {
       where: { empresaId: 3, ativo: false },
       orderBy: { nome: 'asc' },
     });
+  });
+
+  it('loads the existing work schedule without querying unsupported tables', async () => {
+    prisma.profissional.findUnique.mockResolvedValue(profissional);
+    prisma.$queryRaw.mockResolvedValue([
+      { diaSemana: 1, inicio: '09:00', fim: '17:00' },
+    ]);
+
+    await expect(service.consultarJornada(3, 8)).resolves.toMatchObject({
+      profissionalId: 8,
+      horarios: [{ diaSemana: 1, inicio: '09:00', fim: '17:00' }],
+      indisponibilidades: [],
+      indisponibilidadesSuportadas: false,
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledOnce();
+    expect(prisma.indisponibilidadeProfissional.findMany).not.toHaveBeenCalled();
   });
 
   it('finds a professional by ID within the company', async () => {

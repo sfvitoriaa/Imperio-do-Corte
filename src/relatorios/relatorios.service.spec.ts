@@ -64,7 +64,11 @@ describe('RelatoriosService', () => {
       }),
     );
     expect(prisma.pagamento.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ empresaId: 3 }) }),
+      expect.objectContaining({
+        where: expect.objectContaining({
+          agendamento: { is: { empresaId: 3 } },
+        }),
+      }),
     );
   });
 

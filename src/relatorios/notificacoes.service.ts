@@ -13,7 +13,7 @@ export class NotificacoesService {
     await this.empresas.validarEmpresaAtiva(empresaId);
     const agora = new Date();
     const proximas24Horas = new Date(agora.getTime() + 24 * 60 * 60 * 1000);
-    const [proximos, cancelados, pendentes, alteracoesHorario] = await Promise.all([
+    const [proximos, cancelados, pendentes, notificacoes] = await Promise.all([
       this.prisma.agendamento.findMany({
         where: {
           empresaId,
@@ -49,26 +49,11 @@ export class NotificacoesService {
         },
         orderBy: { fim: 'asc' },
       }),
-      this.prisma.notificacaoInterna.findMany({
+      this.prisma.notificacaoLegada.findMany({
         where: { empresaId, tipo: 'ALTERACAO_HORARIO' },
         orderBy: { criadoEm: 'desc' },
       }),
     ]);
-    const horariosAlterados = alteracoesHorario.length
-      ? await this.prisma.horarioProfissional.findMany({
-          where: {
-            empresaId,
-            id: { in: alteracoesHorario.map((notificacao) => notificacao.entidadeId) },
-          },
-          include: {
-            profissional: { select: { id: true, nome: true } },
-            intervalos: true,
-          },
-        })
-      : [];
-    const horariosPorId = new Map(
-      horariosAlterados.map((horario) => [horario.id, horario]),
-    );
 
     const unicas = new Map<string, { tipo: string; referenciaId: number; dados: unknown }>();
     for (const agendamento of proximos) {
@@ -92,14 +77,12 @@ export class NotificacoesService {
         dados: agendamento,
       });
     }
-    for (const notificacao of alteracoesHorario) {
-      unicas.set(`HORARIO:${notificacao.entidadeId}`, {
+    for (const notificacao of notificacoes) {
+      const referenciaId = notificacao.agendamentoId ?? notificacao.id;
+      unicas.set(`NOTIFICACAO:${notificacao.id}`, {
         tipo: notificacao.tipo,
-        referenciaId: notificacao.entidadeId,
-        dados: {
-          ...notificacao,
-          horario: horariosPorId.get(notificacao.entidadeId) ?? null,
-        },
+        referenciaId,
+        dados: notificacao,
       });
     }
     return [...unicas.values()];

@@ -84,17 +84,25 @@ export class ProfissionaisService {
     await this.empresas.validarEmpresaAtiva(empresaId);
     await this.findOne(empresaId, profissionalId);
 
-    const horarios = await this.prisma.horarioProfissional.findMany({
-      where: { empresaId, profissionalId },
-      include: { intervalos: true },
-      orderBy: [{ diaSemana: 'asc' }, { inicio: 'asc' }],
-    });
-    const indisponibilidades = await this.prisma.indisponibilidadeProfissional.findMany({
-      where: { empresaId, profissionalId, fim: { gte: new Date() } },
-      orderBy: [{ inicio: 'asc' }],
-    });
+    const horarios = await this.prisma.$queryRaw<
+      { diaSemana: number; inicio: string; fim: string }[]
+    >`
+      SELECT
+        dia_semana AS diaSemana,
+        TIME_FORMAT(hora_inicio, '%H:%i') AS inicio,
+        TIME_FORMAT(hora_fim, '%H:%i') AS fim
+      FROM horarios_profissionais
+      WHERE profissional_id = ${profissionalId}
+        AND (ativo IS NULL OR ativo = TRUE)
+      ORDER BY dia_semana, hora_inicio
+    `;
 
-    return { profissionalId, horarios, indisponibilidades };
+    return {
+      profissionalId,
+      horarios,
+      indisponibilidades: [],
+      indisponibilidadesSuportadas: false,
+    };
   }
 
   async definirHorarios(

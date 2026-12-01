@@ -1,26 +1,34 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '../generated/prisma/client.js';
-import { PrismaMariaDb } from '@prisma/adapter-mariadb'
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 
 @Injectable()
-export class PrismaService
-    extends PrismaClient
-    implements OnModuleInit, OnModuleDestroy {
-    constructor() {
-        const databaseUrl = process.env.DATABASE_URL;
-        if (!databaseUrl) {
-            throw new Error('DATABASE_URL must be set to connect to the database');
-        }
+export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(PrismaService.name);
 
-        const adapter = new PrismaMariaDb(databaseUrl)
-        super({ adapter });
+  constructor() {
+    const databaseUrl = process.env.DATABASE_URL;
+    if (!databaseUrl) {
+      throw new Error('DATABASE_URL must be set to connect to the MySQL database');
     }
 
-    async onModuleInit() {
-        await this.$connect();
-    }
+    const adapter = new PrismaMariaDb(databaseUrl);
+    super({ adapter });
+  }
 
-    async onModuleDestroy() {
-        await this.$disconnect();
+  async onModuleInit() {
+    try {
+      await this.$connect();
+    } catch (error) {
+      this.logger.error(
+        'Failed to connect to the MySQL database.',
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
     }
+  }
+
+  async onModuleDestroy() {
+    await this.$disconnect();
+  }
 }

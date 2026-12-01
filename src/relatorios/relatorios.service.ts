@@ -41,9 +41,9 @@ export class RelatoriosService {
       }),
       this.prisma.pagamento.findMany({
         where: {
-          empresaId,
           status: 'REALIZADO',
           registradoEm: { gte: inicio, lt: fimExclusivo },
+          agendamento: { is: { empresaId } },
         },
         select: { valorPago: true },
       }),

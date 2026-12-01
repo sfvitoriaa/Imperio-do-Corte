@@ -62,7 +62,7 @@ export class PagamentosService {
       };
       if (typeof txWithLock.$queryRawUnsafe === 'function') {
         await txWithLock.$queryRawUnsafe(
-          'SELECT id FROM agendamentos WHERE id = ? AND empresaId = ? FOR UPDATE',
+          'SELECT id FROM agendamentos WHERE id = ? AND empresa_id = ? FOR UPDATE',
           agendamentoId,
           empresaId,
         );
@@ -79,7 +79,6 @@ export class PagamentosService {
         where: { agendamentoId },
         create: {
           agendamentoId,
-          empresaId,
           forma: dto.forma,
           valorPago: dto.valorPago,
           status: 'REALIZADO',
@@ -99,7 +98,7 @@ export class PagamentosService {
   async findAll(empresaId: number) {
     await this.empresas.validarEmpresaAtiva(empresaId);
     return this.prisma.pagamento.findMany({
-      where: { empresaId },
+      where: { agendamento: { is: { empresaId } } },
       include: DETALHES_PAGAMENTO,
       orderBy: { criadoEm: 'desc' },
     });
@@ -108,7 +107,7 @@ export class PagamentosService {
   async findOne(empresaId: number, id: number) {
     await this.empresas.validarEmpresaAtiva(empresaId);
     const pagamento = await this.prisma.pagamento.findFirst({
-      where: { id, empresaId },
+      where: { id, agendamento: { is: { empresaId } } },
       include: DETALHES_PAGAMENTO,
     });
     if (!pagamento) {
@@ -120,7 +119,7 @@ export class PagamentosService {
   async pendentes(empresaId: number) {
     await this.empresas.validarEmpresaAtiva(empresaId);
     return this.prisma.pagamento.findMany({
-      where: { empresaId, status: 'PENDENTE' },
+      where: { status: 'PENDENTE', agendamento: { is: { empresaId } } },
       include: DETALHES_PAGAMENTO,
       orderBy: { criadoEm: 'desc' },
     });
@@ -129,7 +128,7 @@ export class PagamentosService {
   async realizados(empresaId: number) {
     await this.empresas.validarEmpresaAtiva(empresaId);
     return this.prisma.pagamento.findMany({
-      where: { empresaId, status: 'REALIZADO' },
+      where: { status: 'REALIZADO', agendamento: { is: { empresaId } } },
       include: DETALHES_PAGAMENTO,
       orderBy: { registradoEm: 'desc' },
     });
@@ -144,9 +143,9 @@ export class PagamentosService {
     }
     return this.prisma.pagamento.findMany({
       where: {
-        empresaId,
         status: 'REALIZADO',
         registradoEm: { gte: inicio, lte: fim },
+        agendamento: { is: { empresaId } },
       },
       include: DETALHES_PAGAMENTO,
       orderBy: { registradoEm: 'desc' },

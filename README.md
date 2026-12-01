@@ -78,7 +78,7 @@ Crie um banco vazio no servidor MySQL/MariaDB e configure `DATABASE_URL` na raiz
 do projeto, em um arquivo `.env`:
 
 ```dotenv
-DATABASE_URL="mysql://USUARIO:SENHA@HOST:3306/NOME_DO_BANCO"
+DATABASE_URL="mysql://USUARIO:SENHA@HOST:3306/imperio_do_corte"
 PORT=3000
 ```
 
