@@ -205,6 +205,76 @@ nav.innerHTML = pages.map((page) => `
   </a>
 `).join('');
 
+const dashboardIcons = {
+  money: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M14.6 9.4c-.5-.9-1.4-1.4-2.6-1.4-1.5 0-2.6.8-2.6 2 0 2.8 5.2 1.4 5.2 4.2 0 1.2-1.1 2.1-2.7 2.1-1.3 0-2.3-.6-2.9-1.5M12 6v2M12 16.4V18"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></svg>',
+  users: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  ticket: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-3-2-2 2-2-2-2 2-2-2-3 2V4a1 1 0 0 1 1-1Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  arrowUp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  arrowDown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+  chevronRight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+};
+
+const DASHBOARD_RANGE_OPTIONS = [7, 30, 90];
+const dashboardSequences = { stats: 0, revenue: 0, services: 0, summary: 0 };
+const dashboardCurrencyNoCents = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+const dashboardPercentFormatter = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+const dashboardStatDefinitions = [
+  { label: 'Faturamento', icon: 'money' },
+  { label: 'Atendimentos', icon: 'calendar' },
+  { label: 'Clientes', icon: 'users' },
+  { label: 'Ticket médio', icon: 'ticket' },
+];
+
+function dashboardRangeSelect(id, label, selected = 30) {
+  const options = DASHBOARD_RANGE_OPTIONS
+    .map((days) => `<option value="${days}"${days === selected ? ' selected' : ''}>Últimos ${days} dias</option>`)
+    .join('');
+  return `<select class="dashboard-select" id="${id}" aria-label="${label}">${options}</select>`;
+}
+
+function dashboardRangeValue(selector) {
+  const value = Number(document.querySelector(selector)?.value);
+  return DASHBOARD_RANGE_OPTIONS.includes(value) ? value : 30;
+}
+
+function dashboardLoading(text = 'Carregando...') {
+  return `<div class="inline-loading"><span class="spinner" aria-label="Carregando"></span><span>${text}</span></div>`;
+}
+
+function dashboardUnavailable(message) {
+  return `<div class="empty-inline"><strong>Dados indisponíveis</strong><span>${escapeHtml(message)}</span></div>`;
+}
+
+function dashboardStatCard(definition, value, trendHtml = '') {
+  return `
+    <article class="card stat-card">
+      <span class="stat-icon" aria-hidden="true">${dashboardIcons[definition.icon]}</span>
+      <div class="stat-body">
+        <h3>${definition.label}</h3>
+        <p class="card-value">${value}</p>
+        ${trendHtml}
+      </div>
+    </article>
+  `;
+}
+
+function dashboardStatPlaceholders() {
+  return dashboardStatDefinitions
+    .map((definition) => dashboardStatCard(definition, '<span class="spinner" aria-label="Carregando"></span>'))
+    .join('');
+}
+
 function dashboardContent() {
   return `
     <div class="page-header">
@@ -216,25 +286,48 @@ function dashboardContent() {
     </div>
     <div class="dashboard-error" id="dashboard-error" role="alert" hidden></div>
     <div class="dashboard-stats" id="dashboard-stats" aria-live="polite">
-      ${['Agendamentos de hoje', 'Pendentes', 'Concluídos', 'Cancelamentos']
-        .map((label) => `<article class="card stat-card"><h3>${label}</h3><p class="card-value"><span class="spinner" aria-label="Carregando"></span></p></article>`)
-        .join('')}
+      ${dashboardStatPlaceholders()}
     </div>
-    <div class="dashboard-columns">
-      <section class="dashboard-panel">
+    <div class="dashboard-grid">
+      <section class="dashboard-panel chart-panel">
         <div class="panel-heading">
-          <div><h3>Próximos agendamentos</h3><p>Atendimentos de hoje que ainda vão começar</p></div>
-          <a class="text-link" href="#/agendamentos">Ver agenda</a>
+          <h3 id="revenue-chart-title">Faturamento últimos 30 dias</h3>
+          ${dashboardRangeSelect('revenue-range', 'Período do gráfico de faturamento')}
+        </div>
+        <div class="panel-body" id="revenue-chart" aria-live="polite">${dashboardLoading()}</div>
+      </section>
+      <section class="dashboard-panel services-panel">
+        <div class="panel-heading">
+          <h3>Serviços mais vendidos</h3>
+          ${dashboardRangeSelect('services-range', 'Período dos serviços mais vendidos')}
+        </div>
+        <div class="panel-body" id="top-services" aria-live="polite">${dashboardLoading()}</div>
+      </section>
+      <section class="dashboard-panel appointments-panel">
+        <div class="panel-heading">
+          <h3>Próximos agendamentos</h3>
         </div>
         <div id="upcoming-appointments" class="appointment-list" aria-live="polite"></div>
+        <a class="agenda-link" href="#/agendamentos">
+          <span class="agenda-link-icon" aria-hidden="true">${dashboardIcons.calendar}</span>
+          Ver agenda completa
+          <span class="agenda-link-icon" aria-hidden="true">${dashboardIcons.chevronRight}</span>
+        </a>
       </section>
-      <section class="dashboard-panel attention-panel">
+      <section class="dashboard-panel summary-panel">
         <div class="panel-heading">
-          <div><h3>Horários que precisam de atenção</h3><p>Pendências e alterações registradas</p></div>
+          <h3>Resumo financeiro</h3>
+          ${dashboardRangeSelect('summary-range', 'Período do resumo financeiro')}
         </div>
-        <div id="schedule-attention" class="attention-list" aria-live="polite"></div>
+        <div class="panel-body" id="financial-summary" aria-live="polite">${dashboardLoading()}</div>
       </section>
     </div>
+    <section class="dashboard-panel attention-panel">
+      <div class="panel-heading">
+        <div><h3>Horários que precisam de atenção</h3><p>Pendências e alterações registradas</p></div>
+      </div>
+      <div id="schedule-attention" class="attention-list" aria-live="polite"></div>
+    </section>
     <dialog class="appointment-dialog" id="appointment-dialog" aria-labelledby="appointment-dialog-title">
       <div class="dialog-heading">
         <div><span class="topbar-label">Detalhes do atendimento</span><h2 id="appointment-dialog-title">Agendamento</h2></div>
@@ -380,13 +473,352 @@ function attentionItems(notifications, appointments, now) {
   return [...unique.values()];
 }
 
+function dashboardWindow(days, offsetDays = 0) {
+  const [year, month, day] = businessDateKey(new Date()).split('-').map(Number);
+  const endDate = new Date(Date.UTC(year, month - 1, day - offsetDays, 12));
+  const startDate = new Date(endDate);
+  startDate.setUTCDate(startDate.getUTCDate() - (days - 1));
+  const inicio = businessDateKey(startDate);
+  const fim = businessDateKey(endDate);
+  return {
+    inicio,
+    fim,
+    start: businessDayBounds(inicio).start,
+    end: businessDayBounds(fim).end,
+    startDate,
+  };
+}
+
+async function fetchDashboardReport(days, offsetDays = 0) {
+  const { inicio, fim } = dashboardWindow(days, offsetDays);
+  const report = await apiFetch(`/relatorios?${new URLSearchParams({ inicio, fim }).toString()}`);
+  if (!isValidReport(report)) throw new Error('A API retornou dados inválidos para o relatório.');
+  return report;
+}
+
+function dashboardTrend(current, previous, { suffix = '', invert = false } = {}) {
+  const suffixHtml = suffix ? ` <small>${suffix}</small>` : '';
+  if (!(Number(previous) > 0)) {
+    return `<div class="trend trend-flat"><span>—</span>${suffix ? ' <small>sem dados do mês anterior</small>' : ''}</div>`;
+  }
+  const change = ((Number(current) - Number(previous)) / Number(previous)) * 100;
+  if (Math.abs(change) < 0.05) {
+    return `<div class="trend trend-flat"><span>0,0%</span>${suffixHtml}</div>`;
+  }
+  const rising = change > 0;
+  const good = rising !== invert;
+  return `
+    <div class="trend ${good ? 'trend-good' : 'trend-bad'}">
+      <span class="trend-arrow" aria-hidden="true">${rising ? dashboardIcons.arrowUp : dashboardIcons.arrowDown}</span>
+      <span>${dashboardPercentFormatter.format(Math.abs(change))}%</span>${suffixHtml}
+    </div>
+  `;
+}
+
+function personInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  const first = parts[0][0];
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
+  return `${first}${last}`.toUpperCase();
+}
+
+function niceScale(max, integer = false) {
+  if (!(max > 0)) return { top: integer ? 4 : 1000, step: integer ? 1 : 250 };
+  const rough = max / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const normalized = rough / magnitude;
+  const factor = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+  let step = factor * magnitude;
+  if (integer) step = Math.max(1, Math.round(step));
+  return { step, top: Math.ceil(max / step) * step };
+}
+
+function formatChartTick(value) {
+  if (value >= 1000) {
+    const thousands = value / 1000;
+    return `${Number.isInteger(thousands) ? thousands : thousands.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}k`;
+  }
+  return String(value);
+}
+
+async function loadDashboardStats(companyId) {
+  const stats = document.querySelector('#dashboard-stats');
+  if (!stats) return;
+  const sequence = ++dashboardSequences.stats;
+  stats.innerHTML = dashboardStatPlaceholders();
+
+  const [currentResult, previousResult, clientsResult] = await Promise.allSettled([
+    fetchDashboardReport(30),
+    fetchDashboardReport(30, 30),
+    apiFetch('/clientes'),
+  ]);
+  if (selectedCompany?.id !== companyId || !stats.isConnected || sequence !== dashboardSequences.stats) return;
+
+  const current = currentResult.status === 'fulfilled' ? currentResult.value : null;
+  const previous = previousResult.status === 'fulfilled' ? previousResult.value : null;
+  const clients = clientsResult.status === 'fulfilled' && Array.isArray(clientsResult.value)
+    ? clientsResult.value
+    : null;
+  const average = (report) => (report && report.pagamentos.quantidade > 0
+    ? report.pagamentos.total / report.pagamentos.quantidade
+    : 0);
+  const unavailable = '<div class="trend trend-flat"><small>Dados indisponíveis</small></div>';
+  const trendOptions = { suffix: 'vs. mês anterior' };
+
+  const cutoff = dashboardWindow(30).start;
+  const clientsBefore = clients
+    ? clients.filter((client) => {
+      const created = new Date(client.criadoEm);
+      return !Number.isNaN(created.getTime()) && created < cutoff;
+    }).length
+    : 0;
+
+  stats.innerHTML = [
+    dashboardStatCard(
+      dashboardStatDefinitions[0],
+      current ? dashboardCurrencyNoCents.format(current.pagamentos.total) : '—',
+      current ? dashboardTrend(current.pagamentos.total, previous?.pagamentos.total, trendOptions) : unavailable,
+    ),
+    dashboardStatCard(
+      dashboardStatDefinitions[1],
+      current ? String(current.atendimentos) : '—',
+      current ? dashboardTrend(current.atendimentos, previous?.atendimentos, trendOptions) : unavailable,
+    ),
+    dashboardStatCard(
+      dashboardStatDefinitions[2],
+      clients ? String(clients.length) : '—',
+      clients ? dashboardTrend(clients.length, clientsBefore, trendOptions) : unavailable,
+    ),
+    dashboardStatCard(
+      dashboardStatDefinitions[3],
+      current ? dashboardCurrencyNoCents.format(average(current)) : '—',
+      current ? dashboardTrend(average(current), average(previous), trendOptions) : unavailable,
+    ),
+  ].join('');
+}
+
+function renderRevenueChart(box, series) {
+  const boxStyle = getComputedStyle(box);
+  const innerWidth = box.clientWidth - parseFloat(boxStyle.paddingLeft) - parseFloat(boxStyle.paddingRight);
+  const width = Math.max(320, Math.round(innerWidth || 620));
+  const height = Math.max(230, Math.min(340, Math.round(width * 0.52)));
+  const padding = { left: 46, right: 16, top: 14, bottom: 30 };
+  const plotWidth = width - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const count = series.length;
+  const { top: scaleTop, step } = niceScale(series[count - 1].total);
+  const x = (index) => padding.left + (count > 1 ? (plotWidth * index) / (count - 1) : 0);
+  const y = (value) => padding.top + plotHeight * (1 - value / scaleTop);
+
+  const ticks = [];
+  for (let value = 0; value <= scaleTop + 1e-9; value += step) ticks.push(value);
+  const labelStep = Math.ceil(count / 8);
+  const points = series.map((point, index) => `${x(index).toFixed(1)},${y(point.total).toFixed(1)}`);
+  const baseline = y(0).toFixed(1);
+  const dayLabel = (key) => `${key.slice(8, 10)}/${key.slice(5, 7)}`;
+
+  box.innerHTML = `
+    <div class="chart-surface">
+      <svg class="chart-line" viewBox="0 0 ${width} ${height}" role="img" aria-label="Faturamento acumulado no período">
+        <defs>
+          <linearGradient id="revenue-area-gradient" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="var(--gold)" stop-opacity=".32"></stop>
+            <stop offset="1" stop-color="var(--gold)" stop-opacity="0"></stop>
+          </linearGradient>
+        </defs>
+        ${ticks.map((tick) => `
+          <line class="chart-gridline" x1="${padding.left}" x2="${width - padding.right}" y1="${y(tick).toFixed(1)}" y2="${y(tick).toFixed(1)}"></line>
+          <text class="chart-axis" x="${padding.left - 10}" y="${(y(tick) + 4).toFixed(1)}" text-anchor="end">${formatChartTick(tick)}</text>
+        `).join('')}
+        ${series.map((point, index) => (index % labelStep === 0
+          ? `<text class="chart-axis" x="${x(index).toFixed(1)}" y="${height - 8}" text-anchor="middle">${dayLabel(point.key)}</text>`
+          : '')).join('')}
+        <path class="chart-area" d="M${x(0).toFixed(1)},${baseline} L${points.join(' L')} L${x(count - 1).toFixed(1)},${baseline} Z" fill="url(#revenue-area-gradient)"></path>
+        <polyline class="chart-stroke" points="${points.join(' ')}" fill="none"></polyline>
+        <circle class="chart-marker" r="6" cx="${x(count - 1).toFixed(1)}" cy="${y(series[count - 1].total).toFixed(1)}"></circle>
+      </svg>
+      <div class="chart-tooltip" role="status"></div>
+    </div>
+  `;
+
+  const svg = box.querySelector('svg');
+  const marker = box.querySelector('.chart-marker');
+  const tooltip = box.querySelector('.chart-tooltip');
+  const show = (index) => {
+    const point = series[index];
+    marker.setAttribute('cx', x(index).toFixed(1));
+    marker.setAttribute('cy', y(point.total).toFixed(1));
+    tooltip.style.left = `${(x(index) / width) * 100}%`;
+    tooltip.style.top = `${(y(point.total) / height) * 100}%`;
+    tooltip.classList.toggle('chart-tooltip-left', index > (count - 1) * 0.6);
+    tooltip.innerHTML = `<small>${dayLabel(point.key)}</small><strong>${escapeHtml(formatCurrency(point.total))}</strong>`;
+  };
+  svg.addEventListener('pointermove', (event) => {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const position = ((event.clientX - rect.left) / rect.width) * width;
+    const index = Math.round(((position - padding.left) / plotWidth) * (count - 1));
+    show(Math.max(0, Math.min(count - 1, index)));
+  });
+  svg.addEventListener('pointerleave', () => show(count - 1));
+  show(count - 1);
+}
+
+async function loadRevenueChart(companyId) {
+  const box = document.querySelector('#revenue-chart');
+  if (!box) return;
+  if (box.chartResize) box.chartResize.disconnect();
+  const sequence = ++dashboardSequences.revenue;
+  const days = dashboardRangeValue('#revenue-range');
+  document.querySelector('#revenue-chart-title').textContent = `Faturamento últimos ${days} dias`;
+  box.innerHTML = dashboardLoading();
+  const stale = () => selectedCompany?.id !== companyId || !box.isConnected || sequence !== dashboardSequences.revenue;
+
+  try {
+    const { start, end, startDate } = dashboardWindow(days);
+    const params = new URLSearchParams({
+      inicio: start.toISOString(),
+      fim: new Date(end.getTime() - 1).toISOString(),
+    });
+    const payments = await apiFetch(`/pagamentos/periodo?${params.toString()}`);
+    if (!Array.isArray(payments)) throw new Error('A API retornou uma lista de pagamentos inválida.');
+    if (stale()) return;
+
+    const daily = new Map();
+    for (let index = 0; index < days; index += 1) {
+      daily.set(businessDateKey(new Date(startDate.getTime() + index * 86400000)), 0);
+    }
+    payments
+      .filter((payment) => payment.status !== 'PENDENTE' && payment.valorPago != null)
+      .forEach((payment) => {
+        const key = businessDateKey(new Date(payment.registradoEm || payment.criadoEm));
+        if (daily.has(key)) daily.set(key, daily.get(key) + Number(payment.valorPago));
+      });
+
+    let running = 0;
+    const series = [...daily].map(([key, value]) => {
+      running += value;
+      return { key, total: running };
+    });
+    if (series[series.length - 1].total <= 0) {
+      box.innerHTML = '<div class="empty-inline"><strong>Nenhum pagamento registrado</strong><span>Não há faturamento neste período.</span></div>';
+      return;
+    }
+    renderRevenueChart(box, series);
+    if (typeof ResizeObserver !== 'undefined') {
+      let lastWidth = box.clientWidth;
+      box.chartResize = new ResizeObserver(() => {
+        if (!box.isConnected || Math.abs(box.clientWidth - lastWidth) < 8) return;
+        lastWidth = box.clientWidth;
+        renderRevenueChart(box, series);
+      });
+      box.chartResize.observe(box);
+    }
+  } catch (error) {
+    if (stale()) return;
+    box.innerHTML = dashboardUnavailable(error.message);
+  }
+}
+
+function renderServiceBars(items) {
+  if (!items.length) {
+    return '<div class="empty-inline"><strong>Nenhum serviço concluído</strong><span>Não há serviços realizados neste período.</span></div>';
+  }
+  const values = items.map((item) => Number(item.quantidade));
+  const { top, step } = niceScale(Math.max(...values), true);
+  const ticks = [];
+  for (let value = 0; value <= top; value += step) ticks.push(value);
+  const percent = (value) => (top > 0 ? (value / top) * 100 : 0);
+  return `
+    <div class="bars-chart">
+      <div class="bars-axis" aria-hidden="true">${ticks.map((tick) => `<span style="bottom:${percent(tick)}%">${tick}</span>`).join('')}</div>
+      <div class="bars-plot">
+        ${ticks.map((tick) => `<i class="bars-gridline" style="bottom:${percent(tick)}%"></i>`).join('')}
+        <div class="bars-columns" role="list">
+          ${items.map((item, index) => `
+            <div class="bar-col" role="listitem" aria-label="${escapeHtml(`${item.nome}: ${values[index]}`)}" style="--h:${percent(values[index])}%">
+              <b>${values[index]}</b><i></i>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+      <div class="bars-labels">${items.map((item) => `<span title="${escapeHtml(item.nome)}">${escapeHtml(item.nome)}</span>`).join('')}</div>
+    </div>
+  `;
+}
+
+async function loadTopServices(companyId) {
+  const box = document.querySelector('#top-services');
+  if (!box) return;
+  const sequence = ++dashboardSequences.services;
+  const days = dashboardRangeValue('#services-range');
+  box.innerHTML = dashboardLoading();
+  const stale = () => selectedCompany?.id !== companyId || !box.isConnected || sequence !== dashboardSequences.services;
+
+  try {
+    const report = await fetchDashboardReport(days);
+    if (stale()) return;
+    box.innerHTML = renderServiceBars(report.servicosMaisRealizados.slice(0, 4));
+  } catch (error) {
+    if (stale()) return;
+    box.innerHTML = dashboardUnavailable(error.message);
+  }
+}
+
+async function loadFinancialSummary(companyId) {
+  const box = document.querySelector('#financial-summary');
+  if (!box) return;
+  const sequence = ++dashboardSequences.summary;
+  const days = dashboardRangeValue('#summary-range');
+  box.innerHTML = dashboardLoading();
+  const stale = () => selectedCompany?.id !== companyId || !box.isConnected || sequence !== dashboardSequences.summary;
+
+  try {
+    const [current, previous] = await Promise.all([
+      fetchDashboardReport(days),
+      fetchDashboardReport(days, days),
+    ]);
+    if (stale()) return;
+    const average = (report) => (report.pagamentos.quantidade > 0
+      ? report.pagamentos.total / report.pagamentos.quantidade
+      : 0);
+    const items = [
+      { label: 'Total recebido', value: formatCurrency(current.pagamentos.total), now: current.pagamentos.total, before: previous.pagamentos.total },
+      { label: 'Pagamentos', value: String(current.pagamentos.quantidade), now: current.pagamentos.quantidade, before: previous.pagamentos.quantidade },
+      { label: 'Ticket médio', value: formatCurrency(average(current)), now: average(current), before: average(previous) },
+      { label: 'Atendimentos', value: String(current.atendimentos), now: current.atendimentos, before: previous.atendimentos },
+      { label: 'Cancelamentos', value: String(current.cancelamentos), now: current.cancelamentos, before: previous.cancelamentos, invert: true },
+    ];
+    box.innerHTML = `<div class="summary">${items.map((item) => `
+      <div class="summary-item">
+        <span>${item.label}</span>
+        <strong>${escapeHtml(item.value)}</strong>
+        ${dashboardTrend(item.now, item.before, { invert: item.invert })}
+      </div>
+    `).join('')}</div>`;
+  } catch (error) {
+    if (stale()) return;
+    box.innerHTML = dashboardUnavailable(error.message);
+  }
+}
+
+function initDashboardControls() {
+  const bind = (selector, loader) => {
+    const select = document.querySelector(selector);
+    if (select) select.addEventListener('change', () => loader(selectedCompany?.id));
+  };
+  bind('#revenue-range', loadRevenueChart);
+  bind('#services-range', loadTopServices);
+  bind('#summary-range', loadFinancialSummary);
+}
+
 async function loadDashboard() {
   const companyId = selectedCompany?.id;
   const route = window.location.hash.replace(/^#\/?/, '') || 'dashboard';
   if (!companyId || route !== 'dashboard') return;
 
   const errorBox = document.querySelector('#dashboard-error');
-  const stats = document.querySelector('#dashboard-stats');
   const upcomingList = document.querySelector('#upcoming-appointments');
   const attentionList = document.querySelector('#schedule-attention');
   const refreshButton = document.querySelector('#refresh-dashboard');
@@ -400,11 +832,15 @@ async function loadDashboard() {
   });
   refreshButton.disabled = true;
   errorBox.hidden = true;
-  stats.innerHTML = ['Agendamentos de hoje', 'Pendentes', 'Concluídos', 'Cancelamentos']
-    .map((label) => `<article class="card stat-card"><h3>${label}</h3><p class="card-value"><span class="spinner" aria-label="Carregando"></span></p></article>`)
-    .join('');
-  upcomingList.innerHTML = '<div class="inline-loading"><span class="spinner" aria-label="Carregando"></span><span>Buscando agenda...</span></div>';
-  attentionList.innerHTML = '<div class="inline-loading"><span class="spinner" aria-label="Carregando"></span><span>Buscando pendências...</span></div>';
+  upcomingList.innerHTML = dashboardLoading('Buscando agenda...');
+  attentionList.innerHTML = dashboardLoading('Buscando pendências...');
+
+  const analytics = Promise.allSettled([
+    loadDashboardStats(companyId),
+    loadRevenueChart(companyId),
+    loadTopServices(companyId),
+    loadFinancialSummary(companyId),
+  ]);
 
   try {
     const [appointments, notifications] = await Promise.all([
@@ -421,41 +857,26 @@ async function loadDashboard() {
 
     const todaysAppointments = appointments;
     const pending = todaysAppointments.filter((item) => ['AGENDADO', 'PENDENTE'].includes(item.status));
-    const completed = todaysAppointments.filter((item) => item.status === 'CONCLUIDO');
-    const cancelled = todaysAppointments.filter((item) => item.status === 'CANCELADO');
-
-    stats.innerHTML = [
-      ['Agendamentos de hoje', todaysAppointments.length, 'total'],
-      ['Pendentes', pending.length, 'pending'],
-      ['Concluídos', completed.length, 'completed'],
-      ['Cancelamentos', cancelled.length, 'cancelled'],
-    ].map(([label, count, type]) => `
-      <article class="card stat-card stat-${type}">
-        <h3>${label}</h3>
-        <p class="card-value">${count}</p>
-      </article>
-    `).join('');
-
     const upcoming = pending
       .filter((item) => new Date(item.inicio) >= now)
       .sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
 
     upcomingList.innerHTML = upcoming.length
-      ? upcoming.map((appointment) => `
-        <article class="appointment-row">
-          <div class="appointment-time">
-            <strong>${formatTime(appointment.inicio)}</strong>
-            <span>${formatAppointmentDate(appointment.inicio)}</span>
-          </div>
-          <div class="appointment-summary">
-            <strong>${escapeHtml(appointment.cliente?.nome || 'Cliente não informado')}</strong>
-            <span>${escapeHtml(appointment.profissional?.nome || 'Profissional não informado')}</span>
-            <small>${escapeHtml(appointmentServiceNames(appointment) || 'Serviço não informado')}</small>
-          </div>
-          <span class="status-badge status-${appointment.status.toLowerCase()}">${appointmentStatusLabels[appointment.status] || escapeHtml(appointment.status)}</span>
-          <button class="details-button" type="button" data-appointment-id="${appointment.id}">Detalhes</button>
-        </article>
-      `).join('')
+      ? upcoming.slice(0, 4).map((appointment) => {
+        const clientName = appointment.cliente?.nome || 'Cliente não informado';
+        const time = formatTime(appointment.inicio);
+        return `
+          <article class="appointment-row" data-appointment-id="${appointment.id}" role="button" tabindex="0"
+            aria-label="${escapeHtml(`Ver detalhes do agendamento de ${clientName} às ${time}`)}">
+            <span class="appointment-avatar" aria-hidden="true">${escapeHtml(personInitials(appointment.cliente?.nome))}</span>
+            <div class="appointment-summary">
+              <strong>${escapeHtml(clientName)}</strong>
+              <span>${escapeHtml(appointmentServiceNames(appointment) || 'Serviço não informado')}</span>
+            </div>
+            <time class="appointment-time">${time}<span class="appointment-time-icon" aria-hidden="true">${dashboardIcons.clock}</span></time>
+          </article>
+        `;
+      }).join('')
       : '<div class="empty-inline"><strong>Nenhum próximo atendimento</strong><span>Não há outros horários pendentes hoje.</span></div>';
 
     const attention = attentionItems(notifications, todaysAppointments, now);
@@ -469,15 +890,22 @@ async function loadDashboard() {
       `).join('')
       : '<div class="empty-inline"><strong>Tudo em dia</strong><span>Nenhum horário precisa de atenção.</span></div>';
 
-    upcomingList.querySelectorAll('[data-appointment-id]').forEach((button) => {
-      button.addEventListener('click', () => showAppointmentDetails(button.dataset.appointmentId, companyId));
-    });
-    attentionList.querySelectorAll('[data-appointment-id]').forEach((button) => {
-      button.addEventListener('click', () => showAppointmentDetails(button.dataset.appointmentId, companyId));
+    [upcomingList, attentionList].forEach((list) => {
+      list.querySelectorAll('[data-appointment-id]').forEach((element) => {
+        const open = () => showAppointmentDetails(element.dataset.appointmentId, companyId);
+        element.addEventListener('click', open);
+        if (element.matches('.appointment-row')) {
+          element.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              open();
+            }
+          });
+        }
+      });
     });
   } catch (error) {
     if (selectedCompany?.id !== companyId) return;
-    stats.innerHTML = '';
     upcomingList.innerHTML = '';
     attentionList.innerHTML = '';
     errorBox.innerHTML = `
@@ -487,6 +915,7 @@ async function loadDashboard() {
     errorBox.hidden = false;
     document.querySelector('#retry-dashboard').addEventListener('click', loadDashboard);
   } finally {
+    await analytics;
     if (selectedCompany?.id === companyId && refreshButton.isConnected) refreshButton.disabled = false;
   }
 }
@@ -3243,6 +3672,7 @@ async function renderRoute() {
     appointmentDialog.addEventListener('click', (event) => {
       if (event.target === appointmentDialog) appointmentDialog.close();
     });
+    initDashboardControls();
     loadDashboard();
   }
   if (page.id === 'clientes') initClientsPage();
