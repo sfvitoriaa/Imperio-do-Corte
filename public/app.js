@@ -57,9 +57,13 @@ try {
 
 function getInitials(name) {
   if (!name) return '—';
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '—';
+
+  return words
+    .filter((word, index) => (
+      index === 0 || !['da', 'das', 'de', 'do', 'dos', 'e'].includes(word.toLocaleLowerCase('pt-BR'))
+    ))
     .slice(0, 2)
     .map((word) => word[0])
     .join('')
@@ -3077,9 +3081,9 @@ async function companySelectionContent() {
   container.innerHTML = `
     <div class="company-selection-page">
       <div class="selection-brand">
-        <div class="brand-mark" aria-hidden="true">BC</div>
+        <div class="brand-mark" aria-hidden="true">IC</div>
         <div>
-          <strong>Imperio do Corte</strong>
+          <strong>Império do Corte</strong>
           <span>Painel administrativo</span>
         </div>
       </div>
@@ -3187,7 +3191,7 @@ async function renderRoute() {
   }
 
   if (route === 'empresas') {
-    document.title = `Selecionar empresa | Imperio do Corte`;
+    document.title = `Selecionar empresa | Império do Corte`;
     document.body.classList.add('company-selection-mode');
     closeMenu();
     companySelectionContent();
@@ -3227,7 +3231,7 @@ async function renderRoute() {
   document.body.classList.remove('company-selection-mode');
   const page = pages.find((item) => item.id === route) || pages[0];
 
-  document.title = `${page.title} | Imperio do Corte`;
+  document.title = `${page.title} | Império do Corte`;
   content.innerHTML = pageContent(page);
   document.querySelectorAll('.nav-link').forEach((link) => {
     link.classList.toggle('active', link.dataset.page === page.id);
