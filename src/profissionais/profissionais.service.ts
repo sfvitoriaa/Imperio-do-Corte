@@ -88,13 +88,14 @@ export class ProfissionaisService {
       { diaSemana: number; inicio: string; fim: string }[]
     >`
       SELECT
-        dia_semana AS diaSemana,
-        TIME_FORMAT(hora_inicio, '%H:%i') AS inicio,
-        TIME_FORMAT(hora_fim, '%H:%i') AS fim
+        diaSemana,
+        inicio,
+        fim
       FROM horarios_profissionais
-      WHERE profissional_id = ${profissionalId}
+      WHERE profissionalId = ${profissionalId}
+        AND empresaId = ${empresaId}
         AND (ativo IS NULL OR ativo = TRUE)
-      ORDER BY dia_semana, hora_inicio
+      ORDER BY diaSemana, inicio
     `;
 
     return {

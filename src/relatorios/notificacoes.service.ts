@@ -49,11 +49,22 @@ export class NotificacoesService {
         },
         orderBy: { fim: 'asc' },
       }),
-      this.prisma.notificacaoLegada.findMany({
+      this.prisma.notificacaoInterna.findMany({
         where: { empresaId, tipo: 'ALTERACAO_HORARIO' },
         orderBy: { criadoEm: 'desc' },
       }),
     ]);
+    const horarioIds = [...new Set(notificacoes.map(({ entidadeId }) => entidadeId))];
+    const horarios = horarioIds.length
+      ? await this.prisma.horarioProfissional.findMany({
+          where: { id: { in: horarioIds }, empresaId },
+          include: {
+            profissional: { select: { id: true, nome: true } },
+            intervalos: true,
+          },
+        })
+      : [];
+    const horariosPorId = new Map(horarios.map((horario) => [horario.id, horario]));
 
     const unicas = new Map<string, { tipo: string; referenciaId: number; dados: unknown }>();
     for (const agendamento of proximos) {
@@ -78,11 +89,14 @@ export class NotificacoesService {
       });
     }
     for (const notificacao of notificacoes) {
-      const referenciaId = notificacao.agendamentoId ?? notificacao.id;
-      unicas.set(`NOTIFICACAO:${notificacao.id}`, {
+      const referenciaId = notificacao.entidadeId;
+      unicas.set(`NOTIFICACAO:${referenciaId}`, {
         tipo: notificacao.tipo,
         referenciaId,
-        dados: notificacao,
+        dados: {
+          ...notificacao,
+          horario: horariosPorId.get(referenciaId),
+        },
       });
     }
     return [...unicas.values()];

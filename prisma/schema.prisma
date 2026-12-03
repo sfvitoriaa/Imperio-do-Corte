@@ -13,10 +13,11 @@ datasource db {
 model Empresa {
   id                    Int                           @id @default(autoincrement())
   nome                  String
-  cnpj                  String                        @unique
+  cnpj                  String?                       @unique
   telefone              String?
-  ativa                 Boolean                       @default(true)
-  criadoEm              DateTime                      @default(now())
+  endereco              String?
+  ativa                 Boolean?                      @default(true)
+  criadoEm              DateTime?                     @default(now())
   clientes              Cliente[]
   profissionais         Profissional[]
   servicos              Servico[]
@@ -33,7 +34,9 @@ model Cliente {
   id           Int           @id @default(autoincrement())
   nome         String
   telefone     String
-  criadoEm     DateTime      @default(now())
+  email        String?
+  observacoes  String?       @db.Text
+  criadoEm     DateTime?     @default(now())
   empresa      Empresa?      @relation(fields: [empresaId], references: [id])
   empresaId    Int?
   agendamentos Agendamento[]
@@ -46,7 +49,9 @@ model Profissional {
   id           Int           @id @default(autoincrement())
   nome         String
   telefone     String?
-  ativo        Boolean       @default(true)
+  especialidade String?
+  ativo        Boolean?      @default(true)
+  criadoEm     DateTime?     @default(now())
   empresa      Empresa?      @relation(fields: [empresaId], references: [id])
   empresaId    Int?
   agendamentos Agendamento[]
@@ -63,6 +68,7 @@ model HorarioProfissional {
   fim            String                 @db.VarChar(5)
   profissional   Profissional           @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
   profissionalId Int
+  ativo          Boolean?               @default(true)
   empresa        Empresa?               @relation(fields: [empresaId], references: [id])
   empresaId      Int?
   intervalos     IntervaloHorario[]
@@ -100,7 +106,8 @@ model Servico {
   descricao    String?
   preco        Float
   duracaoMin   Int
-  ativo        Boolean              @default(true)
+  ativo        Boolean?             @default(true)
+  criadoEm     DateTime?            @default(now())
   empresa      Empresa?             @relation(fields: [empresaId], references: [id])
   empresaId    Int?
   agendamentos AgendamentoServico[]
@@ -115,6 +122,7 @@ enum StatusAgendamento {
   CANCELADO
   FALTOU
   NAO_COMPARECEU
+  EM_ANDAMENTO
 }
 
 model Agendamento {
@@ -122,7 +130,10 @@ model Agendamento {
   inicio         DateTime
   fim            DateTime
   status         StatusAgendamento    @default(PENDENTE)
-  criadoEm       DateTime             @default(now())
+  criadoEm       DateTime?            @default(now())
+  atualizadoEm   DateTime?
+  observacoes    String?              @db.Text
+  usuarioCriadorId BigInt?            @db.UnsignedBigInt
   empresa        Empresa?             @relation(fields: [empresaId], references: [id])
   empresaId      Int?
   cliente        Cliente?             @relation(fields: [clienteId], references: [id])
@@ -137,6 +148,7 @@ model Agendamento {
 
 model AgendamentoServico {
   precoCobrado  Float
+  duracaoMin    Int?
   servico       Servico?     @relation(fields: [servicoId], references: [id])
   servicoId     Int
   agendamento   Agendamento? @relation(fields: [agendamentoId], references: [id])
@@ -151,11 +163,14 @@ enum FormaPagamento {
   PIX
   CARTAO_DEBITO
   CARTAO_CREDITO
+  TRANSFERENCIA
+  OUTRO
 }
 
 enum StatusPagamento {
   PENDENTE
   REALIZADO
+  ESTORNADO
 }
 
 model Pagamento {
@@ -164,7 +179,7 @@ model Pagamento {
   forma          FormaPagamento?
   status         StatusPagamento @default(PENDENTE)
   registradoEm   DateTime?
-  criadoEm       DateTime        @default(now())
+  criadoEm       DateTime?       @default(now())
   empresa        Empresa?        @relation(fields: [empresaId], references: [id])
   empresaId      Int?
   agendamento    Agendamento     @relation(fields: [agendamentoId], references: [id])
@@ -191,14 +206,44 @@ model NotificacaoInterna {
 }
 
 model NotificacaoLegada {
-  id            Int       @id @default(autoincrement())
-  empresaId     Int       @map("empresa_id")
-  usuarioId     Int?      @map("usuario_id")
-  agendamentoId Int?      @map("agendamento_id")
+  id            BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  empresaId     BigInt    @map("empresa_id") @db.UnsignedBigInt
+  usuarioId     BigInt?   @map("usuario_id") @db.UnsignedBigInt
+  agendamentoId BigInt?   @map("agendamento_id") @db.UnsignedBigInt
   tipo          String    @db.VarChar(50)
   mensagem      String    @db.Text
-  lida          Boolean?
+  lida          Boolean?  @default(false)
   criadoEm      DateTime? @default(now()) @db.Timestamp(0) @map("criado_em")
 
   @@map("notificacoes")
 }
+
+enum UsuarioLegadoTipo {
+  admin
+  recepcionista
+  profissional
+}
+
+model UsuarioLegado {
+  id           BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  empresaId    BigInt            @map("empresa_id") @db.UnsignedBigInt
+  nome         String            @db.VarChar(150)
+  email        String            @db.VarChar(150)
+  senha        String            @db.VarChar(255)
+  tipo         UsuarioLegadoTipo
+  ativo        Boolean?          @default(true)
+  criadoEm     DateTime?         @default(now()) @db.Timestamp(0) @map("criado_em")
+  atualizadoEm DateTime?         @default(now()) @db.Timestamp(0) @map("atualizado_em")
+
+  @@unique([empresaId, email])
+  @@map("usuarios")
+}
+
+model ProfissionalServicoLegado {
+  profissionalId BigInt @map("profissional_id") @db.UnsignedBigInt
+  servicoId      BigInt @map("servico_id") @db.UnsignedBigInt
+
+  @@id([profissionalId, servicoId])
+  @@map("profissional_servicos")
+}
+

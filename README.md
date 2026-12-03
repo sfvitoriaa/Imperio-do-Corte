@@ -98,11 +98,25 @@ Depois, na pasta do projeto, instale as dependências:
 
 ```bash
 pnpm install
+pnpm exec prisma generate
 ```
 
 Não execute `prisma db push` nem `prisma migrate deploy` sobre o banco
 restaurado: o dump já contém a estrutura e os dados que devem ser preservados.
-O `pnpm install` gera o Prisma Client necessário para executar a aplicação.
+`prisma generate` cria o Prisma Client necessário para executar a aplicação.
+
+Se o dump for do schema antigo do sistema, mantenha `DATABASE_URL` apontando
+para o banco restaurado e migre os registros para uma cópia no schema atual:
+
+```bash
+pnpm run build
+pnpm run db:migrate-legacy
+```
+
+O comando cria o banco `imperio_do_corte_app` no mesmo servidor MySQL, copia os
+registros compatíveis e mantém o banco de origem intacto. Depois, altere
+`DATABASE_URL` no `.env` para apontar a `imperio_do_corte_app` antes de iniciar
+a aplicação. O banco antigo continua disponível como cópia de segurança.
 
 ## Executar o sistema
 
