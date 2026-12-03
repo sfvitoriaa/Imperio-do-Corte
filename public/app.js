@@ -1580,6 +1580,9 @@ function renderAppointmentForm({ appointment, professionals, services, companyId
       if (selectedCompany?.id !== companyId) return;
       document.querySelector('#appointment-form-dialog').close();
       showToast(appointment ? 'Agendamento atualizado.' : 'Agendamento confirmado.');
+      const filters = document.querySelector('#appointment-filters');
+      filters.elements.data.value = form.elements.data.value;
+      filters.elements.profissional.value = form.elements.profissionalId.value;
       await loadAppointments();
     } catch (error) {
       formError.textContent = error.message.includes('ocupado')
