@@ -25,6 +25,14 @@ export class PagamentosController {
     return this.pagamentosService.registrar(empresaId, agendamentoId, dto);
   }
 
+  @Post(':id/realizar')
+  marcarComoRealizado(
+    @EmpresaId() empresaId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.pagamentosService.marcarComoRealizado(empresaId, id);
+  }
+
   @Get()
   findAll(@EmpresaId() empresaId: number) {
     return this.pagamentosService.findAll(empresaId);

@@ -1789,8 +1789,14 @@ function initPaymentsPage() {
     loadPayments();
   });
   body.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-payment-action="details"]');
-    if (button) showPaymentDetails(button.dataset.paymentId);
+    const button = event.target.closest('[data-payment-action]');
+    if (!button) return;
+    if (button.dataset.paymentAction === 'details') {
+      showPaymentDetails(button.dataset.paymentId);
+    }
+    if (button.dataset.paymentAction === 'mark-paid') {
+      markPaymentAsPaid(button.dataset.paymentId);
+    }
   });
   loadPayments();
 }
@@ -1839,7 +1845,10 @@ async function loadPayments() {
           <td>${escapeHtml(paymentMethods[payment.forma] || 'Não informada')}</td>
           <td>${payment.valorPago == null ? '—' : escapeHtml(formatCurrency(payment.valorPago))}</td>
           <td><span class="status-badge status-${escapeHtml(String(payment.status).toLowerCase())}">${escapeHtml(paymentStatuses[payment.status] || payment.status)}</span></td>
-          <td class="table-actions"><button class="table-action" type="button" data-payment-action="details" data-payment-id="${payment.id}">Detalhes</button></td>
+          <td class="table-actions">
+            ${payment.status === 'PENDENTE' ? `<button class="table-action" type="button" data-payment-action="mark-paid" data-payment-id="${payment.id}">Marcar como pago</button>` : ''}
+            <button class="table-action" type="button" data-payment-action="details" data-payment-id="${payment.id}">Detalhes</button>
+          </td>
         </tr>
       `).join('')
       : '<tr><td colspan="7"><div class="table-state"><strong>Nenhum pagamento encontrado</strong><span>Revise os filtros ou registre um pagamento de atendimento concluído.</span></div></td></tr>';
@@ -1979,6 +1988,22 @@ function renderPaymentForm(appointments, companyId) {
       if (submit.isConnected) submit.disabled = false;
     }
   });
+}
+
+async function markPaymentAsPaid(paymentId) {
+  const confirmed = await confirmAction(
+    'Confirmar pagamento',
+    'Confirma que este pagamento foi recebido? O valor será contabilizado no faturamento.',
+  );
+  if (!confirmed) return;
+
+  try {
+    await apiFetch(`/pagamentos/${paymentId}/realizar`, { method: 'POST' });
+    showToast('Pagamento marcado como realizado e incluído no faturamento.');
+    await loadPayments();
+  } catch (error) {
+    showToast(`Não foi possível confirmar o pagamento: ${error.message}`, 'error');
+  }
 }
 
 async function showPaymentDetails(paymentId) {

@@ -15,6 +15,7 @@ describe('PagamentosService', () => {
       upsert: vi.fn(),
       findMany: vi.fn(),
       findFirst: vi.fn(),
+      updateMany: vi.fn(),
     },
     $transaction: vi.fn(),
   };
@@ -114,5 +115,45 @@ describe('PagamentosService', () => {
     await expect(service.findOne(3, 99)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('marks a pending payment as realized and records the payment date', async () => {
+    prisma.pagamento.findFirst
+      .mockResolvedValueOnce({
+        id: 8,
+        status: 'PENDENTE',
+        valorPago: 35,
+        forma: 'PIX',
+      })
+      .mockResolvedValueOnce({
+        id: 8,
+        status: 'REALIZADO',
+        valorPago: 35,
+        forma: 'PIX',
+      });
+    prisma.pagamento.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(service.marcarComoRealizado(3, 8)).resolves.toMatchObject({
+      status: 'REALIZADO',
+      valorPago: 35,
+    });
+    expect(prisma.pagamento.updateMany).toHaveBeenCalledWith({
+      where: { id: 8, status: 'PENDENTE' },
+      data: { status: 'REALIZADO', registradoEm: expect.any(Date) },
+    });
+  });
+
+  it('does not mark a pending payment without a valid amount or method', async () => {
+    prisma.pagamento.findFirst.mockResolvedValue({
+      id: 8,
+      status: 'PENDENTE',
+      valorPago: null,
+      forma: null,
+    });
+
+    await expect(service.marcarComoRealizado(3, 8)).rejects.toThrow(
+      'O pagamento precisa ter forma e valor válidos antes da confirmação',
+    );
+    expect(prisma.pagamento.updateMany).not.toHaveBeenCalled();
   });
 });

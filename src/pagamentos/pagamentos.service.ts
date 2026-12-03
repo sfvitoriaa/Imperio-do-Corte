@@ -118,6 +118,34 @@ export class PagamentosService {
     return pagamento;
   }
 
+  async marcarComoRealizado(empresaId: number, id: number) {
+    await this.empresas.validarEmpresaAtiva(empresaId);
+    const pagamento = await this.prisma.pagamento.findFirst({
+      where: { id, agendamento: { is: { empresaId } } },
+    });
+    if (!pagamento) {
+      throw new NotFoundException('Pagamento não encontrado');
+    }
+    if (pagamento.status !== 'PENDENTE') {
+      throw new ConflictException('Somente pagamentos pendentes podem ser confirmados');
+    }
+    if (!pagamento.forma || !pagamento.valorPago || pagamento.valorPago <= 0) {
+      throw new BadRequestException(
+        'O pagamento precisa ter forma e valor válidos antes da confirmação',
+      );
+    }
+
+    const resultado = await this.prisma.pagamento.updateMany({
+      where: { id, status: 'PENDENTE' },
+      data: { status: 'REALIZADO', registradoEm: new Date() },
+    });
+    if (resultado.count !== 1) {
+      throw new ConflictException('Este pagamento já foi atualizado');
+    }
+
+    return this.findOne(empresaId, id);
+  }
+
   async pendentes(empresaId: number) {
     await this.empresas.validarEmpresaAtiva(empresaId);
     return this.prisma.pagamento.findMany({
