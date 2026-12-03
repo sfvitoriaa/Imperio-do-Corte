@@ -1136,7 +1136,7 @@ function appointmentsContent() {
           <select name="profissional"><option value="">Todos os profissionais</option></select>
         </label>
         <label class="search-field">Data
-          <input type="date" name="data" value="${businessDateKey(new Date())}" />
+          <input type="date" name="data" />
         </label>
         <label class="search-field">Situação
           <select name="status">
@@ -1191,23 +1191,73 @@ function appointmentPrice(appointment) {
   return (appointment.servicos || []).reduce((total, item) => total + Number(item.precoCobrado || 0), 0);
 }
 
+function appointmentFiltersStorageKey(companyId) {
+  return `barbercut:appointments:filters:${companyId}`;
+}
+
+function readAppointmentFilters(companyId) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(appointmentFiltersStorageKey(companyId)) || 'null');
+    if (!stored || typeof stored !== 'object') return null;
+    return {
+      cliente: typeof stored.cliente === 'string' ? stored.cliente : '',
+      profissional: typeof stored.profissional === 'string' ? stored.profissional : '',
+      data: typeof stored.data === 'string' ? stored.data : '',
+      status: typeof stored.status === 'string' ? stored.status : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function restoreAppointmentFilters(companyId, form) {
+  const saved = readAppointmentFilters(companyId);
+  if (!saved) return;
+  form.elements.cliente.value = saved.cliente;
+  form.elements.profissional.value = saved.profissional;
+  form.elements.data.value = saved.data;
+  form.elements.status.value = saved.status;
+}
+
+function saveAppointmentFilters(companyId, form) {
+  try {
+    localStorage.setItem(appointmentFiltersStorageKey(companyId), JSON.stringify({
+      cliente: form.elements.cliente.value,
+      profissional: form.elements.profissional.value,
+      data: form.elements.data.value,
+      status: form.elements.status.value,
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function initAppointmentsPage() {
   const body = document.querySelector('#appointments-table-body');
   if (!body) return;
   const dialog = document.querySelector('#appointment-form-dialog');
+  const filters = document.querySelector('#appointment-filters');
+  const companyId = selectedCompany?.id;
+  restoreAppointmentFilters(companyId, filters);
   document.querySelector('#new-appointment').addEventListener('click', () => openAppointmentForm());
   document.querySelector('[data-close-appointment]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close();
   });
-  document.querySelector('#appointment-filters').addEventListener('submit', (event) => {
+  filters.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (!saveAppointmentFilters(companyId, filters)) {
+      showToast('Não foi possível manter os filtros da agenda neste navegador.', 'error');
+    }
     loadAppointments();
   });
   document.querySelector('#clear-appointment-filters').addEventListener('click', () => {
-    const form = document.querySelector('#appointment-filters');
-    form.reset();
-    form.elements.data.value = '';
+    filters.reset();
+    filters.elements.data.value = '';
+    if (!saveAppointmentFilters(companyId, filters)) {
+      showToast('Não foi possível manter os filtros da agenda neste navegador.', 'error');
+    }
     loadAppointments();
   });
   body.addEventListener('click', (event) => {
@@ -1219,8 +1269,11 @@ function initAppointmentsPage() {
     if (button.dataset.appointmentAction === 'complete') updateAppointmentStatus(appointmentId, 'CONCLUIDO');
     if (button.dataset.appointmentAction === 'no-show') updateAppointmentStatus(appointmentId, 'NAO_COMPARECEU');
   });
-  loadAppointmentProfessionals();
-  loadAppointments();
+  loadAppointmentProfessionals().then(() => {
+    if (selectedCompany?.id !== companyId || !filters.isConnected) return;
+    restoreAppointmentFilters(companyId, filters);
+    loadAppointments();
+  });
 }
 
 async function loadAppointmentProfessionals() {
@@ -1581,8 +1634,13 @@ function renderAppointmentForm({ appointment, professionals, services, companyId
       document.querySelector('#appointment-form-dialog').close();
       showToast(appointment ? 'Agendamento atualizado.' : 'Agendamento confirmado.');
       const filters = document.querySelector('#appointment-filters');
+      filters.elements.cliente.value = '';
       filters.elements.data.value = form.elements.data.value;
       filters.elements.profissional.value = form.elements.profissionalId.value;
+      filters.elements.status.value = '';
+      if (!saveAppointmentFilters(companyId, filters)) {
+        showToast('Não foi possível manter os filtros da agenda neste navegador.', 'error');
+      }
       await loadAppointments();
     } catch (error) {
       formError.textContent = error.message.includes('ocupado')
