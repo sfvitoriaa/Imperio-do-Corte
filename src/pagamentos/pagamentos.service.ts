@@ -62,7 +62,7 @@ export class PagamentosService {
       };
       if (typeof txWithLock.$queryRawUnsafe === 'function') {
         await txWithLock.$queryRawUnsafe(
-          'SELECT id FROM agendamentos WHERE id = ? AND empresa_id = ? FOR UPDATE',
+          'SELECT id FROM agendamentos WHERE id = ? AND empresaId = ? FOR UPDATE',
           agendamentoId,
           empresaId,
         );
@@ -78,6 +78,7 @@ export class PagamentosService {
       return tx.pagamento.upsert({
         where: { agendamentoId },
         create: {
+          empresaId: agendamento.empresaId,
           agendamentoId,
           forma: dto.forma,
           valorPago: dto.valorPago,
@@ -85,6 +86,7 @@ export class PagamentosService {
           registradoEm: new Date(),
         },
         update: {
+          empresaId: agendamento.empresaId,
           forma: dto.forma,
           valorPago: dto.valorPago,
           status: 'REALIZADO',

@@ -1,42 +1,41 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
 }
 
 model Empresa {
-  id            Int            @id @default(autoincrement())
-  nome          String         @db.VarChar(150)
-  cnpj          String?        @unique @db.VarChar(18)
-  telefone      String?        @db.VarChar(20)
-  ativa         Boolean?       @default(true) @map("ativo")
-  criadoEm      DateTime?      @default(now()) @db.Timestamp(0) @map("criado_em")
-  clientes      Cliente[]
-  profissionais Profissional[]
-  servicos      Servico[]
-  agendamentos  Agendamento[]
-  horarios      HorarioProfissional[]
+  id                    Int                           @id @default(autoincrement())
+  nome                  String
+  cnpj                  String                        @unique
+  telefone              String?
+  ativa                 Boolean                       @default(true)
+  criadoEm              DateTime                      @default(now())
+  clientes              Cliente[]
+  profissionais         Profissional[]
+  servicos              Servico[]
+  agendamentos          Agendamento[]
+  horarios              HorarioProfissional[]
   indisponibilidades IndisponibilidadeProfissional[]
-  notificacoes NotificacaoInterna[]
+  pagamentos            Pagamento[]
+  notificacoes          NotificacaoInterna[]
 
   @@map("empresas")
 }
 
 model Cliente {
   id           Int           @id @default(autoincrement())
-  nome         String        @db.VarChar(150)
-  telefone     String        @db.VarChar(20)
-  criadoEm     DateTime?     @default(now()) @db.Timestamp(0) @map("criado_em")
+  nome         String
+  telefone     String
+  criadoEm     DateTime      @default(now())
   empresa      Empresa?      @relation(fields: [empresaId], references: [id])
-  empresaId    Int?          @map("empresa_id")
+  empresaId    Int?
   agendamentos Agendamento[]
 
   @@unique([empresaId, telefone])
@@ -49,7 +48,7 @@ model Profissional {
   telefone     String?
   ativo        Boolean       @default(true)
   empresa      Empresa?      @relation(fields: [empresaId], references: [id])
-  empresaId    Int?          @map("empresa_id")
+  empresaId    Int?
   agendamentos Agendamento[]
   horarios     HorarioProfissional[]
   indisponibilidades IndisponibilidadeProfissional[]
@@ -60,8 +59,8 @@ model Profissional {
 model HorarioProfissional {
   id             Int                    @id @default(autoincrement())
   diaSemana      Int
-  inicio         String
-  fim            String
+  inicio         String                 @db.VarChar(5)
+  fim            String                 @db.VarChar(5)
   profissional   Profissional           @relation(fields: [profissionalId], references: [id], onDelete: Cascade)
   profissionalId Int
   empresa        Empresa?               @relation(fields: [empresaId], references: [id])
@@ -73,9 +72,9 @@ model HorarioProfissional {
 }
 
 model IntervaloHorario {
-  id        Int                @id @default(autoincrement())
-  inicio    String
-  fim       String
+  id        Int                 @id @default(autoincrement())
+  inicio    String              @db.VarChar(5)
+  fim       String              @db.VarChar(5)
   horario   HorarioProfissional @relation(fields: [horarioId], references: [id], onDelete: Cascade)
   horarioId Int
 
@@ -100,37 +99,36 @@ model Servico {
   nome         String
   descricao    String?
   preco        Float
-  duracaoMin   Int                  @map("duracao_minutos")
+  duracaoMin   Int
   ativo        Boolean              @default(true)
   empresa      Empresa?             @relation(fields: [empresaId], references: [id])
-  empresaId    Int?                 @map("empresa_id")
+  empresaId    Int?
   agendamentos AgendamentoServico[]
 
   @@map("servicos")
 }
 
 enum StatusAgendamento {
-  PENDENTE       @map("pendente")
-  AGENDADO       @map("confirmado")
-  CONCLUIDO      @map("concluido")
-  CANCELADO      @map("cancelado")
+  PENDENTE
+  AGENDADO
+  CONCLUIDO
+  CANCELADO
   FALTOU
-  NAO_COMPARECEU @map("nao_compareceu")
-  EM_ANDAMENTO   @map("em_andamento")
+  NAO_COMPARECEU
 }
 
 model Agendamento {
   id             Int                  @id @default(autoincrement())
-  inicio         DateTime             @map("data_hora_inicio")
-  fim            DateTime             @map("data_hora_fim")
+  inicio         DateTime
+  fim            DateTime
   status         StatusAgendamento    @default(PENDENTE)
-  criadoEm       DateTime?            @default(now()) @db.Timestamp(0) @map("criado_em")
+  criadoEm       DateTime             @default(now())
   empresa        Empresa?             @relation(fields: [empresaId], references: [id])
-  empresaId      Int?                 @map("empresa_id")
+  empresaId      Int?
   cliente        Cliente?             @relation(fields: [clienteId], references: [id])
-  clienteId      Int?                 @map("cliente_id")
+  clienteId      Int?
   profissional   Profissional?        @relation(fields: [profissionalId], references: [id])
-  profissionalId Int?                @map("profissional_id")
+  profissionalId Int?
   servicos       AgendamentoServico[]
   pagamento      Pagamento?
 
@@ -138,40 +136,39 @@ model Agendamento {
 }
 
 model AgendamentoServico {
-  precoCobrado  Float        @map("preco")
+  precoCobrado  Float
   servico       Servico?     @relation(fields: [servicoId], references: [id])
-  servicoId     Int          @map("servico_id")
+  servicoId     Int
   agendamento   Agendamento? @relation(fields: [agendamentoId], references: [id])
-  agendamentoId Int          @map("agendamento_id")
+  agendamentoId Int
 
   @@id([agendamentoId, servicoId])
   @@map("agendamento_servicos")
 }
 
 enum FormaPagamento {
-  DINHEIRO         @map("dinheiro")
-  PIX              @map("pix")
-  CARTAO_DEBITO    @map("cartao_debito")
-  CARTAO_CREDITO   @map("cartao_credito")
-  TRANSFERENCIA    @map("transferencia")
-  OUTRO            @map("outro")
+  DINHEIRO
+  PIX
+  CARTAO_DEBITO
+  CARTAO_CREDITO
 }
 
 enum StatusPagamento {
-  PENDENTE  @map("pendente")
-  REALIZADO @map("pago")
-  ESTORNADO @map("estornado")
+  PENDENTE
+  REALIZADO
 }
 
 model Pagamento {
   id             Int             @id @default(autoincrement())
-  valorPago      Float           @map("valor")
-  forma          FormaPagamento  @map("forma_pagamento")
-  status         StatusPagamento? @default(PENDENTE)
-  registradoEm   DateTime?       @map("data_pagamento")
-  criadoEm       DateTime?       @default(now()) @db.Timestamp(0) @map("criado_em")
+  valorPago      Float?
+  forma          FormaPagamento?
+  status         StatusPagamento @default(PENDENTE)
+  registradoEm   DateTime?
+  criadoEm       DateTime        @default(now())
+  empresa        Empresa?        @relation(fields: [empresaId], references: [id])
+  empresaId      Int?
   agendamento    Agendamento     @relation(fields: [agendamentoId], references: [id])
-  agendamentoId  Int             @unique @map("agendamento_id")
+  agendamentoId  Int             @unique
 
   @@map("pagamentos")
 }

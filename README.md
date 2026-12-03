@@ -64,36 +64,45 @@ atendente, com os dados separados por empresa e persistidos no banco de dados.
 
 Testes unitários ficam junto aos módulos, em arquivos `*.spec.ts`.
 
-## Instalação
+## Instalação e transferência do banco
 
-Pré-requisitos: Node.js, pnpm e acesso a um banco MySQL/MariaDB.
+Pré-requisitos: Node.js, pnpm e MySQL instalado nos computadores de origem e
+destino. Para levar o banco existente com sua estrutura e seus dados, exporte-o
+no computador de origem:
+
+```bash
+mysqldump -u root -p --single-transaction --routines --triggers --events --databases imperio_do_corte --result-file=imperio_do_corte.sql
+```
+
+Copie `imperio_do_corte.sql` para o computador de destino e importe-o com o
+MySQL iniciado. No Prompt de Comando do Windows, execute na pasta do arquivo:
+
+```cmd
+mysql -u root -p < imperio_do_corte.sql
+```
+
+O dump contém a criação do banco, as tabelas e os registros; não é necessário
+montar o banco ou cadastrar os dados novamente. Configure a conexão na raiz do
+projeto, em `.env`:
+
+```dotenv
+DATABASE_URL="mysql://USUARIO:SENHA@localhost:3306/imperio_do_corte"
+PORT=3000
+```
+
+Use o usuário, a senha e o host do MySQL do computador de destino. Se a senha
+contiver caracteres especiais, codifique-os para uso em uma URL. Não compartilhe
+nem versione o arquivo `.env`.
+
+Depois, na pasta do projeto, instale as dependências:
 
 ```bash
 pnpm install
 ```
 
-## Banco de dados
-
-Crie um banco vazio no servidor MySQL/MariaDB e configure `DATABASE_URL` na raiz
-do projeto, em um arquivo `.env`:
-
-```dotenv
-DATABASE_URL="mysql://USUARIO:SENHA@HOST:3306/imperio_do_corte"
-PORT=3000
-```
-
-`PORT` é opcional; o back-end usa `3000` quando a variável não está definida.
-O arquivo `.env` não deve ser versionado.
-
-Gere o cliente Prisma e aplique as migrações existentes:
-
-```bash
-pnpm exec prisma generate
-pnpm exec prisma migrate deploy
-```
-
-`migrate deploy` aplica as migrações existentes ao banco configurado; ele não
-cria o servidor nem as credenciais do banco.
+Não execute `prisma db push` nem `prisma migrate deploy` sobre o banco
+restaurado: o dump já contém a estrutura e os dados que devem ser preservados.
+O `pnpm install` gera o Prisma Client necessário para executar a aplicação.
 
 ## Executar o sistema
 
@@ -105,8 +114,7 @@ desenvolvimento:
 pnpm run start:dev
 ```
 
-Abra `http://localhost:3000` (ou a porta configurada em `PORT`). Para compilar e
-executar a versão de produção, os scripts disponíveis são:
+Abra `http://localhost:3000` (ou a porta configurada em `PORT`). Para compilar e executar a versão de produção, use:
 
 ```bash
 pnpm run build

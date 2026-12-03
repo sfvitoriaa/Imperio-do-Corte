@@ -1,7 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaClient } from '../generated/prisma/client.js';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { Pool } from 'pg';
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
@@ -10,11 +9,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   constructor() {
     const databaseUrl = process.env.DATABASE_URL;
     if (!databaseUrl) {
-      throw new Error('DATABASE_URL must be set to connect to the PostgreSQL database');
+      throw new Error('DATABASE_URL must be set to connect to the MySQL database');
     }
 
-    const pool = new Pool({ connectionString: databaseUrl });
-    const adapter = new PrismaPg(pool);
+    const adapter = new PrismaMariaDb(databaseUrl);
     super({ adapter });
   }
 
@@ -23,7 +21,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       await this.$connect();
     } catch (error) {
       this.logger.error(
-        'Failed to connect to the PostgreSQL database.',
+        'Failed to connect to the MySQL database.',
         error instanceof Error ? error.stack : undefined,
       );
       throw error;
